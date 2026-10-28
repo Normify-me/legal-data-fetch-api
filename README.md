@@ -13,7 +13,7 @@ This endpoint returns `normify_identifier` values for standards that belong to o
 - **Method**: `GET`
 - **View**: `StandardsBySourceNameAPIView`
 - **Permission**: authenticated user with `users.api_access` (`IsAPIUser`)
-- **OpenAPI**: [legal-data-fetch.openapi.yaml](./legal-data-fetch.openapi.yaml)
+- **OpenAPI**: [standards-by-source-name-api.openapi.yaml](../../docs/api/standards-by-source-name-api.openapi.yaml)
 
 ## Query Parameters
 
@@ -22,7 +22,7 @@ This endpoint returns `normify_identifier` values for standards that belong to o
 - `include_meta_data` (optional, default `false`): if true, the response includes `laws`
 - `limit` (optional): page size. When omitted, the maximum for this request is used
 - `after` (optional): return standards whose `normify_identifier` is greater than this value
-- `created_at` (optional): `YYYY-MM-DD`, for example `2026-10-20`. Return standards created on or after that date
+- `created_after` (optional): `YYYY-MM-DD`, for example `2026-10-20`. Return standards created on or after that date
 
 Results are ordered by `normify_identifier`. Follow `next_after` until it is `null` to read every match. A missing `limit` does not return the full list when it is larger than one page.
 
@@ -43,7 +43,7 @@ Any other value (or missing parameter) is treated as `false`.
 
 A missing or blank `limit` uses that maximum. A value outside the range returns `400`.
 
-`created_at` is the start of that calendar day in Europe/Paris (`00:00`). The filter keeps standards whose creation time is greater than or equal to that instant, so the whole given day is included. A missing or blank value does not filter by creation time. Any other form returns `400`.
+`created_after` is the start of that calendar day in Europe/Paris (`00:00`). The filter keeps standards whose creation time is greater than or equal to that instant, so the whole given day is included. A missing or blank value does not filter by creation time. Any other form returns `400`.
 
 ## Filtering Rules
 
@@ -56,14 +56,14 @@ If `exclude_retracted=true`, it additionally applies:
 
 - `retracted = false`
 
-If `created_at` is set, it additionally applies:
+If `created_after` is set, it additionally applies:
 
 - `created >= 00:00 Europe/Paris` on that date
 
 ## Example Request
 
 ```bash
-curl -X GET "https://app.normify.me/research/api/standards-by-source-name/?source_name=DE Bund&exclude_retracted=true&include_meta_data=true&limit=1000&created_at=2026-10-20" \
+curl -X GET "https://app.normify.me/research/api/standards-by-source-name/?source_name=DE Bund&exclude_retracted=true&include_meta_data=true&limit=1000&created_after=2026-10-20" \
   -H "Authorization: Bearer <token>"
 ```
 
@@ -85,7 +85,7 @@ Without `include_meta_data` (or with any value other than the truthy ones above)
     "source_name": "DE Bund",
     "exclude_retracted": true,
     "include_meta_data": false,
-    "created_at": null,
+    "created_after": null,
     "limit": 2,
     "normify_identifiers": [
       "AbCdEf123456",
@@ -106,7 +106,7 @@ With `include_meta_data=true`:
     "source_name": "DE Bund",
     "exclude_retracted": true,
     "include_meta_data": true,
-    "created_at": "2026-10-20",
+    "created_after": "2026-10-20",
     "limit": 2,
     "normify_identifiers": [
       "AbCdEf123456",
@@ -170,15 +170,16 @@ Returned when `limit` is not an integer from 1 to the maximum for this request. 
 }
 ```
 
-Returned when `created_at` is not `YYYY-MM-DD`:
+Returned when `created_after` is not `YYYY-MM-DD`:
 
 ```json
 {
   "success": false,
   "error": {
-    "code": "INVALID_CREATED_AT",
-    "message": "created_at must be a date in YYYY-MM-DD form",
+    "code": "INVALID_CREATED_AFTER",
+    "message": "created_after must be a date in YYYY-MM-DD form",
     "details": {}
   }
 }
 ```
+
