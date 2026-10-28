@@ -1,0 +1,538 @@
+openapi: 3.0.3
+info:
+  title: Normify Standards by Source Name API
+  version: "1.0.0"
+  description: |
+    Lists `normify_identifier` values for standards that belong to one exact
+    source name. Set `include_meta_data=true` to also return each match as a
+    law object with `normify_identifier`, `title`, `short_title`, and
+    `identifier`.
+
+    ## Authentication
+
+    Send `POST /api/token/` with the account email and password. The response
+    contains a refresh token and an access token. Send the access token on
+    every request:
+
+    ```
+    Authorization: Bearer <access_token>
+    ```
+
+    The access token is valid for 30 days. The refresh token is valid for 7
+    days. Fetch a new access token when you start a new integration run, or
+    exchange the refresh token at `POST /api/token/refresh/`.
+
+    The account must have the `users.api_access` permission. A valid login
+    without that permission returns HTTP 403.
+
+    ## Filtering
+
+    The endpoint always applies:
+
+    * `source__name` equals `source_name` with surrounding whitespace removed
+    * `created_by_ai` is false
+    * archived standards are omitted
+    * only standards visible to the account are returned: standards with no
+      owner, plus standards owned by the account or its company
+
+    If `exclude_retracted` is one of `1`, `true`, `yes`, `y`, or `on`
+    (case-insensitive), retracted standards are excluded. Any other value, or
+    a missing parameter, is treated as false. The same values apply to
+    `include_meta_data`.
+
+    If `created_at` is set, the endpoint keeps standards whose creation time
+    is greater than or equal to `00:00` Europe/Paris on that date, so the
+    whole given day is included.
+
+    ## Pagination
+
+    Results are ordered by `normify_identifier`. `count` is the number of
+    identifiers on this page, not the total number of matches. `next_after` is
+    the last `normify_identifier` on this page when another page exists, and
+    `null` on the last page. Pass that value as `after` to read the next page.
+    A missing `limit` uses the maximum page size and does not return the full
+    list when it is larger than one page.
+
+  contact:
+    name: Normify
+    url: https://app.normify.me
+
+servers:
+  - url: https://app.normify.me
+    description: Production
+
+tags:
+  - name: Authentication
+    description: Obtain and refresh the bearer token.
+  - name: Standards
+    description: List standards for one source name.
+
+paths:
+  /api/token/:
+    post:
+      tags: [Authentication]
+      operationId: obtainToken
+      security: []
+      summary: Obtain an access token
+      description: |
+        Exchange the account email and password for a JWT access token and a
+        refresh token. Use the access token as the bearer token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TokenRequest"
+            example:
+              email: you@example.com
+              password: your-password
+      responses:
+        "200":
+          description: Tokens issued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenPair"
+              example:
+                access: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.access
+                refresh: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.refresh
+        "401":
+          description: Email or password was rejected.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DetailError"
+              example:
+                detail: No active account found with the given credentials
+
+  /api/token/refresh/:
+    post:
+      tags: [Authentication]
+      operationId: refreshToken
+      security: []
+      summary: Refresh an access token
+      description: Exchange a valid refresh token for a new access token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshRequest"
+            example:
+              refresh: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.refresh
+      responses:
+        "200":
+          description: New access token issued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessToken"
+              example:
+                access: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.access
+        "401":
+          description: Refresh token is missing, expired, or invalid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DetailError"
+
+  /research/api/standards-by-source-name/:
+    get:
+      tags: [Standards]
+      operationId: listStandardsBySourceName
+      summary: List standards for a source name
+      description: |
+        Returns one page of `normify_identifier` values for standards of the
+        given source. When `include_meta_data` is true, the same page is also
+        returned as `laws`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/SourceName"
+        - $ref: "#/components/parameters/ExcludeRetracted"
+        - $ref: "#/components/parameters/IncludeMetaData"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/CreatedAt"
+      responses:
+        "200":
+          description: One page of matching standards.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StandardsBySourceNameResponse"
+              examples:
+                identifiersOnly:
+                  summary: Identifiers only
+                  value:
+                    success: true
+                    data:
+                      source_name: DE Bund
+                      exclude_retracted: true
+                      include_meta_data: false
+                      created_at: null
+                      limit: 2
+                      normify_identifiers:
+                        - AbCdEf123456
+                        - GhIjKl789012
+                      count: 2
+                      next_after: GhIjKl789012
+                withMetadata:
+                  summary: Identifiers and law metadata
+                  value:
+                    success: true
+                    data:
+                      source_name: DE Bund
+                      exclude_retracted: true
+                      include_meta_data: true
+                      created_at: "2026-10-20"
+                      limit: 2
+                      normify_identifiers:
+                        - AbCdEf123456
+                        - GhIjKl789012
+                      laws:
+                        - normify_identifier: AbCdEf123456
+                          title: Gesetz über ...
+                          short_title: BImSchG
+                          identifier: BImSchG
+                        - normify_identifier: GhIjKl789012
+                          title: Verordnung über ...
+                          short_title: 4. BImSchV
+                          identifier: 4. BImSchV
+                      count: 2
+                      next_after: null
+        "400":
+          description: |
+            A query parameter is missing or invalid. `MISSING_SOURCE_NAME`
+            when `source_name` is missing or blank. `INVALID_LIMIT` when
+            `limit` is not an integer from 1 to the maximum for this request.
+            `INVALID_CREATED_AT` when `created_at` is not `YYYY-MM-DD`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                missingSourceName:
+                  summary: source_name is missing
+                  value:
+                    success: false
+                    error:
+                      code: MISSING_SOURCE_NAME
+                      message: source_name query parameter is required
+                      details: {}
+                invalidLimit:
+                  summary: limit is outside the allowed range
+                  value:
+                    success: false
+                    error:
+                      code: INVALID_LIMIT
+                      message: limit must be an integer from 1 to 1000
+                      details:
+                        max_limit: 1000
+                invalidCreatedAt:
+                  summary: created_at is not YYYY-MM-DD
+                  value:
+                    success: false
+                    error:
+                      code: INVALID_CREATED_AT
+                      message: created_at must be a date in YYYY-MM-DD form
+                      details: {}
+        "401":
+          description: The bearer token is missing or invalid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DetailError"
+              example:
+                detail: Authentication credentials were not provided.
+        "403":
+          description: The account is authenticated but is not allowed to call this API.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DetailError"
+              example:
+                detail: You do not have permission to perform this action.
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        Access token from `POST /api/token/` or `POST /api/token/refresh/`.
+
+  parameters:
+    SourceName:
+      name: source_name
+      in: query
+      required: true
+      description: |
+        Exact source name, for example `DE Bund`. Surrounding whitespace is
+        removed before the match.
+      schema:
+        type: string
+        minLength: 1
+      example: DE Bund
+
+    ExcludeRetracted:
+      name: exclude_retracted
+      in: query
+      required: false
+      description: |
+        When `1`, `true`, `yes`, `y`, or `on` (case-insensitive), retracted
+        standards are excluded. Any other value, or omitting the parameter,
+        is false.
+      schema:
+        type: string
+      example: "true"
+
+    IncludeMetaData:
+      name: include_meta_data
+      in: query
+      required: false
+      description: |
+        When `1`, `true`, `yes`, `y`, or `on` (case-insensitive), the response
+        includes `laws`. Any other value, or omitting the parameter, is false.
+        This also lowers the maximum `limit` from 5000 to 1000.
+      schema:
+        type: string
+      example: "true"
+
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: |
+        Page size. Must be an integer from 1 to the maximum for this request:
+        5000 when `include_meta_data` is false, and 1000 when it is true. A
+        missing or blank value uses that maximum. A value outside the range
+        returns HTTP 400.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 5000
+      example: 1000
+
+    After:
+      name: after
+      in: query
+      required: false
+      description: |
+        Cursor. Return standards whose `normify_identifier` is greater than
+        this value. Use `next_after` from the previous response. A missing or
+        blank value starts at the first match.
+      schema:
+        type: string
+        maxLength: 22
+      example: GhIjKl789012
+
+    CreatedAt:
+      name: created_at
+      in: query
+      required: false
+      description: |
+        `YYYY-MM-DD`. Return standards created on or after `00:00`
+        Europe/Paris on that date. A missing or blank value does not filter
+        by creation time. Any other form returns HTTP 400.
+      schema:
+        type: string
+        format: date
+      example: "2026-10-20"
+
+  schemas:
+    TokenRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          description: Account email address.
+        password:
+          type: string
+          format: password
+          description: Account password.
+
+    TokenPair:
+      type: object
+      required: [access, refresh]
+      properties:
+        access:
+          type: string
+          description: Bearer token. Valid for 30 days.
+        refresh:
+          type: string
+          description: Token used to obtain a new access token. Valid for 7 days.
+
+    RefreshRequest:
+      type: object
+      additionalProperties: false
+      required: [refresh]
+      properties:
+        refresh:
+          type: string
+          description: Refresh token from `POST /api/token/`.
+
+    AccessToken:
+      type: object
+      required: [access]
+      properties:
+        access:
+          type: string
+          description: New bearer token. Valid for 30 days.
+
+    DetailError:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: string
+        code:
+          type: string
+          description: Present for some token failures, for example `token_not_valid`.
+        messages:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+
+    StandardsBySourceNameResponse:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          $ref: "#/components/schemas/StandardsBySourceNameData"
+
+    StandardsBySourceNameData:
+      type: object
+      additionalProperties: false
+      required:
+        - source_name
+        - exclude_retracted
+        - include_meta_data
+        - created_at
+        - limit
+        - normify_identifiers
+        - count
+        - next_after
+      properties:
+        source_name:
+          type: string
+          description: |
+            `source_name` from the request, with surrounding whitespace
+            removed.
+        exclude_retracted:
+          type: boolean
+          description: True when retracted standards were excluded.
+        include_meta_data:
+          type: boolean
+          description: True when `laws` is included.
+        created_at:
+          type: string
+          format: date
+          nullable: true
+          description: |
+            The `created_at` query value when the request filtered by creation
+            time. Null when that filter was not applied.
+        limit:
+          type: integer
+          minimum: 1
+          description: Page size used for this response.
+        normify_identifiers:
+          type: array
+          description: |
+            Matching identifiers on this page, ordered by
+            `normify_identifier`. Empty when nothing matched.
+          items:
+            type: string
+            maxLength: 22
+        laws:
+          type: array
+          description: |
+            Present only when `include_meta_data` is true. Same order as
+            `normify_identifiers`.
+          items:
+            $ref: "#/components/schemas/Law"
+        count:
+          type: integer
+          minimum: 0
+          description: Length of `normify_identifiers` on this page.
+        next_after:
+          type: string
+          nullable: true
+          maxLength: 22
+          description: |
+            Last `normify_identifier` on this page when another page exists.
+            Null on the last page, including an empty page. Pass it as
+            `after` to read the next page.
+
+    Law:
+      type: object
+      additionalProperties: false
+      required: [normify_identifier, title, short_title, identifier]
+      properties:
+        normify_identifier:
+          type: string
+          maxLength: 22
+          description: Stable Normify identifier of the standard.
+        title:
+          type: string
+          description: Standard name (`name`).
+        short_title:
+          type: string
+          description: Short name (`name_short`). Empty when unset.
+        identifier:
+          type: string
+          nullable: true
+          description: Source identifier of the standard. Null when unset.
+
+    ErrorBody:
+      type: object
+      required: [code, message, details]
+      properties:
+        code:
+          type: string
+          description: Machine-readable error code.
+          enum:
+            - MISSING_SOURCE_NAME
+            - INVALID_LIMIT
+            - INVALID_CREATED_AT
+        message:
+          type: string
+          description: Human-readable explanation.
+        details:
+          type: object
+          description: |
+            Extra context. Empty for `MISSING_SOURCE_NAME` and
+            `INVALID_CREATED_AT`. For `INVALID_LIMIT`, `max_limit` is 1000
+            when `include_meta_data` is true and 5000 otherwise.
+          properties:
+            max_limit:
+              type: integer
+              description: Maximum `limit` accepted for this request.
+              enum: [1000, 5000]
+          additionalProperties: false
+
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [success, error]
+      properties:
+        success:
+          type: boolean
+          example: false
+        error:
+          $ref: "#/components/schemas/ErrorBody"
+
+tags:
+  - name: Authentication
+    description: Obtain and refresh the bearer token.
+  - name: Standards
+    description: List standards for one source name.
