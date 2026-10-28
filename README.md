@@ -13,7 +13,7 @@ This endpoint returns `normify_identifier` values for standards that belong to o
 - **Method**: `GET`
 - **View**: `StandardsBySourceNameAPIView`
 - **Permission**: authenticated user with `users.api_access` (`IsAPIUser`)
-- **OpenAPI**: [standards-by-source-name-api.openapi.yaml](../../docs/api/standards-by-source-name-api.openapi.yaml)
+- **OpenAPI**: [legal-data-fetch.openapi.yaml](./legal-data-fetch-api.openapi.yaml)
 
 ## Query Parameters
 
