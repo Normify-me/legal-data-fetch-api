@@ -40,7 +40,7 @@ info:
     a missing parameter, is treated as false. The same values apply to
     `include_meta_data`.
 
-    If `created_at` is set, the endpoint keeps standards whose creation time
+    If `created_after` is set, the endpoint keeps standards whose creation time
     is greater than or equal to `00:00` Europe/Paris on that date, so the
     whole given day is included.
 
@@ -153,7 +153,7 @@ paths:
         - $ref: "#/components/parameters/IncludeMetaData"
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/After"
-        - $ref: "#/components/parameters/CreatedAt"
+        - $ref: "#/components/parameters/CreatedAfter"
       responses:
         "200":
           description: One page of matching standards.
@@ -170,7 +170,7 @@ paths:
                       source_name: DE Bund
                       exclude_retracted: true
                       include_meta_data: false
-                      created_at: null
+                      created_after: null
                       limit: 2
                       normify_identifiers:
                         - AbCdEf123456
@@ -185,7 +185,7 @@ paths:
                       source_name: DE Bund
                       exclude_retracted: true
                       include_meta_data: true
-                      created_at: "2026-10-20"
+                      created_after: "2026-10-20"
                       limit: 2
                       normify_identifiers:
                         - AbCdEf123456
@@ -206,7 +206,7 @@ paths:
             A query parameter is missing or invalid. `MISSING_SOURCE_NAME`
             when `source_name` is missing or blank. `INVALID_LIMIT` when
             `limit` is not an integer from 1 to the maximum for this request.
-            `INVALID_CREATED_AT` when `created_at` is not `YYYY-MM-DD`.
+            `INVALID_CREATED_AFTER` when `created_after` is not `YYYY-MM-DD`.
           content:
             application/json:
               schema:
@@ -229,13 +229,13 @@ paths:
                       message: limit must be an integer from 1 to 1000
                       details:
                         max_limit: 1000
-                invalidCreatedAt:
-                  summary: created_at is not YYYY-MM-DD
+                invalidCreatedAfter:
+                  summary: created_after is not YYYY-MM-DD
                   value:
                     success: false
                     error:
-                      code: INVALID_CREATED_AT
-                      message: created_at must be a date in YYYY-MM-DD form
+                      code: INVALID_CREATED_AFTER
+                      message: created_after must be a date in YYYY-MM-DD form
                       details: {}
         "401":
           description: The bearer token is missing or invalid.
@@ -328,8 +328,8 @@ components:
         maxLength: 22
       example: GhIjKl789012
 
-    CreatedAt:
-      name: created_at
+    CreatedAfter:
+      name: created_after
       in: query
       required: false
       description: |
@@ -417,7 +417,7 @@ components:
         - source_name
         - exclude_retracted
         - include_meta_data
-        - created_at
+        - created_after
         - limit
         - normify_identifiers
         - count
@@ -434,12 +434,12 @@ components:
         include_meta_data:
           type: boolean
           description: True when `laws` is included.
-        created_at:
+        created_after:
           type: string
           format: date
           nullable: true
           description: |
-            The `created_at` query value when the request filtered by creation
+            The `created_after` query value when the request filtered by creation
             time. Null when that filter was not applied.
         limit:
           type: integer
@@ -503,7 +503,7 @@ components:
           enum:
             - MISSING_SOURCE_NAME
             - INVALID_LIMIT
-            - INVALID_CREATED_AT
+            - INVALID_CREATED_AFTER
         message:
           type: string
           description: Human-readable explanation.
@@ -511,7 +511,7 @@ components:
           type: object
           description: |
             Extra context. Empty for `MISSING_SOURCE_NAME` and
-            `INVALID_CREATED_AT`. For `INVALID_LIMIT`, `max_limit` is 1000
+            `INVALID_CREATED_AFTER`. For `INVALID_LIMIT`, `max_limit` is 1000
             when `include_meta_data` is true and 5000 otherwise.
           properties:
             max_limit:
