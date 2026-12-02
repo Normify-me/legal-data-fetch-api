@@ -1,12 +1,14 @@
 openapi: 3.0.3
 info:
-  title: Normify Standards by Source Name API
+  title: Normify Standards by Source Code API
   version: "1.0.0"
   description: |
-    Lists `normify_identifier` values for standards that belong to one exact
-    source name. Set `include_meta_data=true` to also return each match as a
-    law object with `normify_identifier`, `title`, `short_title`, and
-    `identifier`.
+    Lists `normify_identifier` values for standards that belong to one source,
+    one legal topic, or both. The caller passes `source_code`, an opaque code
+    issued for a source, `legal_topic`, or both. At least one of the two is
+    required. The source name is not accepted. Set `include_meta_data=true` to
+    also return each match as a law object with `normify_identifier`, `title`,
+    `short_title`, `identifier`, and its last change.
 
     ## Authentication
 
@@ -29,11 +31,13 @@ info:
 
     The endpoint always applies:
 
-    * `source__name` equals `source_name` with surrounding whitespace removed
     * `created_by_ai` is false
     * archived standards are omitted
     * only standards visible to the account are returned: standards with no
       owner, plus standards owned by the account or its company
+
+    If `source_code` is set, only standards of the source whose API code
+    equals `source_code` (with surrounding whitespace removed) are returned.
 
     If `exclude_retracted` is one of `1`, `true`, `yes`, `y`, or `on`
     (case-insensitive), retracted standards are excluded. Any other value, or
@@ -43,6 +47,19 @@ info:
     If `created_after` is set, the endpoint keeps standards whose creation time
     is greater than or equal to `00:00` Europe/Paris on that date, so the
     whole given day is included.
+
+    If `legal_topic` is set, only standards with exactly that legal topic are
+    returned. Without `source_code`, every source is searched. With
+    `source_code`, both filters apply. If neither `source_code` nor
+    `legal_topic` is set, the request returns HTTP 400.
+
+    If `last_change_after` is set, only standards whose last change has a
+    version date on or after that date are returned. By default the last change
+    is the latest change dated today (Europe/Paris) or earlier. With
+    `last_change_in_future=true`, changes dated after today count too.
+    Changes without a version date are ignored.
+
+    All filters are combined.
 
     ## Pagination
 
@@ -65,7 +82,7 @@ tags:
   - name: Authentication
     description: Obtain and refresh the bearer token.
   - name: Standards
-    description: List standards for one source name.
+    description: List standards for one issued source code.
 
 paths:
   /api/token/:
@@ -140,20 +157,24 @@ paths:
     get:
       tags: [Standards]
       operationId: listStandardsBySourceName
-      summary: List standards for a source name
+      summary: List standards for a source code and/or legal topic
       description: |
         Returns one page of `normify_identifier` values for standards of the
-        given source. When `include_meta_data` is true, the same page is also
-        returned as `laws`.
+        source identified by `source_code`, the given `legal_topic`, or both.
+        At least one of `source_code` and `legal_topic` is required. When
+        `include_meta_data` is true, the same page is also returned as `laws`.
       security:
         - bearerAuth: []
       parameters:
-        - $ref: "#/components/parameters/SourceName"
+        - $ref: "#/components/parameters/SourceCode"
         - $ref: "#/components/parameters/ExcludeRetracted"
         - $ref: "#/components/parameters/IncludeMetaData"
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/After"
         - $ref: "#/components/parameters/CreatedAfter"
+        - $ref: "#/components/parameters/LegalTopic"
+        - $ref: "#/components/parameters/LastChangeAfter"
+        - $ref: "#/components/parameters/LastChangeInFuture"
       responses:
         "200":
           description: One page of matching standards.
@@ -167,10 +188,13 @@ paths:
                   value:
                     success: true
                     data:
-                      source_name: DE Bund
+                      source_code: K3mN9pQ2rS5tU7vW8xYzA
                       exclude_retracted: true
                       include_meta_data: false
                       created_after: null
+                      legal_topic: null
+                      last_change_after: null
+                      last_change_in_future: false
                       limit: 2
                       normify_identifiers:
                         - AbCdEf123456
@@ -182,10 +206,13 @@ paths:
                   value:
                     success: true
                     data:
-                      source_name: DE Bund
+                      source_code: K3mN9pQ2rS5tU7vW8xYzA
                       exclude_retracted: true
                       include_meta_data: true
                       created_after: "2026-10-20"
+                      legal_topic: null
+                      last_change_after: null
+                      last_change_in_future: false
                       limit: 2
                       normify_identifiers:
                         - AbCdEf123456
@@ -195,30 +222,148 @@ paths:
                           title: Gesetz über ...
                           short_title: BImSchG
                           identifier: BImSchG
+                          first_version_date: "1974-03-15"
+                          last_change:
+                            change_note: Art. 1 des Gesetzes vom ...
+                            effective_date: "2026-09-15"
+                            link: https://www.gesetze-im-internet.de/...
+                            created_by_ai: false
+                            amending_standard:
+                              normify_identifier: MnOpQr345678
+                              identifier: ÄndG 2026
+                              title: Gesetz zur Änderung ...
+                              short_title: ÄndG 2026
+                            standard_gesetzblatt: null
+                            standard_text:
+                              normify_identifier: MnOpQr345678
+                              identifier: ÄndG 2026
+                              title: Gesetz zur Änderung ...
+                              short_title: ÄndG 2026
+                              document_level: Art. 1
+                              document_level_description: Article
+                          text_changes:
+                            - document_level_description: Full text
+                              document_level: "1"
+                              version_date: "2026-09-15"
+                              previous_version_date: "2025-03-01"
+                              change_description: § 5 Abs. 1 wurde um ... ergänzt.
+                              unchanged: false
+                              created_by_ai: true
                         - normify_identifier: GhIjKl789012
                           title: Verordnung über ...
                           short_title: 4. BImSchV
                           identifier: 4. BImSchV
+                          first_version_date: null
+                          last_change: null
+                          text_changes: []
                       count: 2
+                      next_after: null
+                withChangesSince:
+                  summary: Legal topic across every source, with changes since a date
+                  value:
+                    success: true
+                    data:
+                      source_code: null
+                      exclude_retracted: false
+                      include_meta_data: true
+                      created_after: null
+                      legal_topic: Abfall
+                      last_change_after: "2026-06-01"
+                      last_change_in_future: false
+                      limit: 1000
+                      normify_identifiers:
+                        - AbCdEf123456
+                      laws:
+                        - normify_identifier: AbCdEf123456
+                          title: Gesetz über ...
+                          short_title: BImSchG
+                          identifier: BImSchG
+                          first_version_date: "1974-03-15"
+                          last_change:
+                            change_note: Art. 1 des Gesetzes vom ...
+                            effective_date: "2026-09-15"
+                            link: https://www.gesetze-im-internet.de/...
+                            created_by_ai: false
+                            amending_standard:
+                              normify_identifier: MnOpQr345678
+                              identifier: ÄndG 2026
+                              title: Gesetz zur Änderung ...
+                              short_title: ÄndG 2026
+                            standard_gesetzblatt: null
+                            standard_text:
+                              normify_identifier: MnOpQr345678
+                              identifier: ÄndG 2026
+                              title: Gesetz zur Änderung ...
+                              short_title: ÄndG 2026
+                              document_level: Art. 1
+                              document_level_description: Article
+                          changes:
+                            - change_note: Art. 3 der Verordnung vom ...
+                              effective_date: "2026-06-20"
+                              link: ""
+                              created_by_ai: true
+                              amending_standard: null
+                              standard_gesetzblatt:
+                                normify_identifier: StUvWx901234
+                                identifier: BGBl. 2026 I Nr. 12
+                                title: Bundesgesetzblatt ...
+                                short_title: BGBl. 2026 I Nr. 12
+                              standard_text: null
+                            - change_note: Art. 1 des Gesetzes vom ...
+                              effective_date: "2026-09-15"
+                              link: https://www.gesetze-im-internet.de/...
+                              created_by_ai: false
+                              amending_standard:
+                                normify_identifier: MnOpQr345678
+                                identifier: ÄndG 2026
+                                title: Gesetz zur Änderung ...
+                                short_title: ÄndG 2026
+                              standard_gesetzblatt: null
+                              standard_text:
+                                normify_identifier: MnOpQr345678
+                                identifier: ÄndG 2026
+                                title: Gesetz zur Änderung ...
+                                short_title: ÄndG 2026
+                                document_level: Art. 1
+                                document_level_description: Article
+                          text_changes:
+                            - document_level_description: Full text
+                              document_level: "1"
+                              version_date: "2026-06-20"
+                              previous_version_date: "2025-03-01"
+                              change_description: In § 3 wurde ... neu gefasst.
+                              unchanged: false
+                              created_by_ai: true
+                            - document_level_description: Full text
+                              document_level: "1"
+                              version_date: "2026-09-15"
+                              previous_version_date: "2026-06-20"
+                              change_description: § 5 Abs. 1 wurde um ... ergänzt.
+                              unchanged: false
+                              created_by_ai: true
+                      count: 1
                       next_after: null
         "400":
           description: |
-            A query parameter is missing or invalid. `MISSING_SOURCE_NAME`
-            when `source_name` is missing or blank. `INVALID_LIMIT` when
+            A query parameter is missing or invalid.
+            `MISSING_SOURCE_CODE_OR_LEGAL_TOPIC` when both `source_code` and
+            `legal_topic` are missing or blank. `INVALID_LIMIT` when
             `limit` is not an integer from 1 to the maximum for this request.
             `INVALID_CREATED_AFTER` when `created_after` is not `YYYY-MM-DD`.
+            `INVALID_LAST_CHANGE_AFTER` when `last_change_after` is not
+            `YYYY-MM-DD`.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
               examples:
-                missingSourceName:
-                  summary: source_name is missing
+                missingSourceCodeOrLegalTopic:
+                  summary: source_code and legal_topic are both missing
                   value:
                     success: false
                     error:
-                      code: MISSING_SOURCE_NAME
-                      message: source_name query parameter is required
+                      code: MISSING_SOURCE_CODE_OR_LEGAL_TOPIC
+                      message: source_code or legal_topic query parameter is required
                       details: {}
                 invalidLimit:
                   summary: limit is outside the allowed range
@@ -237,6 +382,29 @@ paths:
                       code: INVALID_CREATED_AFTER
                       message: created_after must be a date in YYYY-MM-DD form
                       details: {}
+                invalidLastChangeAfter:
+                  summary: last_change_after is not YYYY-MM-DD
+                  value:
+                    success: false
+                    error:
+                      code: INVALID_LAST_CHANGE_AFTER
+                      message: last_change_after must be a date in YYYY-MM-DD form
+                      details: {}
+        "404":
+          description: |
+            `UNKNOWN_SOURCE_CODE` when `source_code` does not match an issued
+            code. The response does not say whether the value was close to a
+            real code.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                success: false
+                error:
+                  code: UNKNOWN_SOURCE_CODE
+                  message: source_code was not recognized
+                  details: {}
         "401":
           description: The bearer token is missing or invalid.
           content:
@@ -264,17 +432,18 @@ components:
         Access token from `POST /api/token/` or `POST /api/token/refresh/`.
 
   parameters:
-    SourceName:
-      name: source_name
+    SourceCode:
+      name: source_code
       in: query
-      required: true
+      required: false
       description: |
-        Exact source name, for example `DE Bund`. Surrounding whitespace is
-        removed before the match.
+        Opaque code issued for one source. Required unless `legal_topic` is
+        set. Surrounding whitespace is removed before the match. The source
+        name is not accepted. An unrecognized code returns HTTP 404.
       schema:
         type: string
         minLength: 1
-      example: DE Bund
+      example: K3mN9pQ2rS5tU7vW8xYzA
 
     ExcludeRetracted:
       name: exclude_retracted
@@ -340,6 +509,49 @@ components:
         type: string
         format: date
       example: "2026-10-20"
+
+    LegalTopic:
+      name: legal_topic
+      in: query
+      required: false
+      description: |
+        Exact legal topic (Rechtsaspekt). Required unless `source_code` is
+        set. Surrounding whitespace is removed. Without `source_code`, every
+        source is searched; with it, both filters apply. Standards without a
+        legal topic do not match. A missing or blank value does not filter by
+        topic.
+      schema:
+        type: string
+        maxLength: 100
+      example: Abfall
+
+    LastChangeAfter:
+      name: last_change_after
+      in: query
+      required: false
+      description: |
+        `YYYY-MM-DD`. Return standards whose last change has a version date on
+        or after this date. Changes after today (Europe/Paris) are ignored
+        unless `last_change_in_future` is true. When `include_meta_data` is
+        true, each law also lists these changes in `changes`. A missing or
+        blank value does not filter by changes. Any other form returns HTTP
+        400.
+      schema:
+        type: string
+        format: date
+      example: "2026-06-01"
+
+    LastChangeInFuture:
+      name: last_change_in_future
+      in: query
+      required: false
+      description: |
+        When `1`, `true`, `yes`, `y`, or `on` (case-insensitive), changes with a
+        version date after today count for `last_change_after`, `last_change`,
+        and `changes`. Any other value, or omitting the parameter, is false.
+      schema:
+        type: string
+      example: "false"
 
   schemas:
     TokenRequest:
@@ -414,20 +626,24 @@ components:
       type: object
       additionalProperties: false
       required:
-        - source_name
+        - source_code
         - exclude_retracted
         - include_meta_data
         - created_after
+        - legal_topic
+        - last_change_after
+        - last_change_in_future
         - limit
         - normify_identifiers
         - count
         - next_after
       properties:
-        source_name:
+        source_code:
           type: string
+          nullable: true
           description: |
-            `source_name` from the request, with surrounding whitespace
-            removed.
+            `source_code` from the request, with surrounding whitespace
+            removed. Null when it was not set.
         exclude_retracted:
           type: boolean
           description: True when retracted standards were excluded.
@@ -441,6 +657,22 @@ components:
           description: |
             The `created_after` query value when the request filtered by creation
             time. Null when that filter was not applied.
+        legal_topic:
+          type: string
+          nullable: true
+          description: |
+            The `legal_topic` query value with surrounding whitespace removed.
+            Null when that filter was not applied.
+        last_change_after:
+          type: string
+          format: date
+          nullable: true
+          description: |
+            The `last_change_after` query value. Null when that filter was not
+            applied.
+        last_change_in_future:
+          type: boolean
+          description: True when changes dated after today were counted.
         limit:
           type: integer
           minimum: 1
@@ -476,7 +708,14 @@ components:
     Law:
       type: object
       additionalProperties: false
-      required: [normify_identifier, title, short_title, identifier]
+      required:
+        - normify_identifier
+        - title
+        - short_title
+        - identifier
+        - first_version_date
+        - last_change
+        - text_changes
       properties:
         normify_identifier:
           type: string
@@ -492,6 +731,181 @@ components:
           type: string
           nullable: true
           description: Source identifier of the standard. Null when unset.
+        first_version_date:
+          type: string
+          format: date
+          nullable: true
+          description: |
+            Earliest `effective_date` of any change of the standard, including
+            changes after today, regardless of `last_change_in_future`. Null
+            when the standard has no dated change. With `last_change_after=D`,
+            a law whose `first_version_date` is on or after `D` is a new
+            standard, and one whose `first_version_date` is before `D` is an
+            existing standard that changed.
+        last_change:
+          allOf:
+            - $ref: "#/components/schemas/Change"
+          nullable: true
+          description: |
+            The change with the latest `effective_date`. Changes after today
+            are ignored unless `last_change_in_future` is true. Null when the
+            standard has no such change.
+        changes:
+          type: array
+          description: |
+            Present only when `last_change_after` is set. Every change with an
+            `effective_date` on or after `last_change_after`, oldest first.
+            Changes after today are ignored unless `last_change_in_future` is
+            true.
+          items:
+            $ref: "#/components/schemas/Change"
+        text_changes:
+          type: array
+          description: |
+            Stored descriptions of what changed in the standard's text, one per
+            new text version. Without `last_change_after`, the text versions
+            dated on the `effective_date` of `last_change`, and empty when
+            `last_change` is null. With `last_change_after`, the text versions
+            dated on or after that date. Text versions after today are left
+            out unless `last_change_in_future` is true. Ordered by
+            `version_date`, then by document level. Only texts the account may
+            see are included. Descriptions are not generated on request.
+          items:
+            $ref: "#/components/schemas/TextChange"
+
+    TextChange:
+      type: object
+      additionalProperties: false
+      required:
+        - document_level_description
+        - document_level
+        - version_date
+        - previous_version_date
+        - change_description
+        - unchanged
+        - created_by_ai
+      properties:
+        document_level_description:
+          type: string
+          description: Kind of text part, for example `Full text`.
+        document_level:
+          type: string
+          description: Level of the text part within the standard.
+        version_date:
+          type: string
+          format: date
+          description: Date of the new text version.
+        previous_version_date:
+          type: string
+          format: date
+          nullable: true
+          description: Date of the text version it is compared with.
+        change_description:
+          type: string
+          description: Description of the difference between the two versions.
+        unchanged:
+          type: boolean
+          description: True when the two versions were found to be identical.
+        created_by_ai:
+          type: boolean
+          description: True when the description was generated automatically.
+
+    ChangeStandardRef:
+      type: object
+      additionalProperties: false
+      required: [normify_identifier, identifier, title, short_title]
+      properties:
+        normify_identifier:
+          type: string
+          description: Stable Normify identifier of the related standard.
+        identifier:
+          type: string
+          nullable: true
+          description: Catalog identifier of the related standard.
+        title:
+          type: string
+          description: Full name of the related standard.
+        short_title:
+          type: string
+          description: Short name of the related standard.
+
+    ChangeStandardTextRef:
+      type: object
+      additionalProperties: false
+      required:
+        - normify_identifier
+        - identifier
+        - title
+        - short_title
+        - document_level
+        - document_level_description
+      properties:
+        normify_identifier:
+          type: string
+          description: Stable Normify identifier of the text's standard.
+        identifier:
+          type: string
+          nullable: true
+          description: Catalog identifier of the text's standard.
+        title:
+          type: string
+          description: Full name of the text's standard.
+        short_title:
+          type: string
+          description: Short name of the text's standard.
+        document_level:
+          type: string
+          description: Level of the text part that describes the change.
+        document_level_description:
+          type: string
+          description: Kind of text part, for example `Article`.
+
+    Change:
+      type: object
+      additionalProperties: false
+      required:
+        - change_note
+        - effective_date
+        - link
+        - created_by_ai
+        - amending_standard
+        - standard_gesetzblatt
+        - standard_text
+      properties:
+        change_note:
+          type: string
+          description: Text describing the change.
+        effective_date:
+          type: string
+          format: date
+          description: Version date of the change.
+        link:
+          type: string
+          description: Link to the change. Empty when unknown.
+        created_by_ai:
+          type: boolean
+          description: True when the change was generated automatically.
+        amending_standard:
+          allOf:
+            - $ref: "#/components/schemas/ChangeStandardRef"
+          nullable: true
+          description: |
+            Catalog standard that caused this change, for example an A1
+            amendment. Null when unknown.
+        standard_gesetzblatt:
+          allOf:
+            - $ref: "#/components/schemas/ChangeStandardRef"
+          nullable: true
+          description: |
+            Bundesgesetzblatt standard linked to this change. Null when
+            unknown.
+        standard_text:
+          allOf:
+            - $ref: "#/components/schemas/ChangeStandardTextRef"
+          nullable: true
+          description: |
+            Article or other text that describes this change, including the
+            owning standard and the text's document level. Null when unknown.
 
     ErrorBody:
       type: object
@@ -501,18 +915,22 @@ components:
           type: string
           description: Machine-readable error code.
           enum:
-            - MISSING_SOURCE_NAME
+            - MISSING_SOURCE_CODE_OR_LEGAL_TOPIC
+            - UNKNOWN_SOURCE_CODE
             - INVALID_LIMIT
             - INVALID_CREATED_AFTER
+            - INVALID_LAST_CHANGE_AFTER
         message:
           type: string
           description: Human-readable explanation.
         details:
           type: object
           description: |
-            Extra context. Empty for `MISSING_SOURCE_NAME` and
-            `INVALID_CREATED_AFTER`. For `INVALID_LIMIT`, `max_limit` is 1000
-            when `include_meta_data` is true and 5000 otherwise.
+            Extra context. Empty for `MISSING_SOURCE_CODE_OR_LEGAL_TOPIC`,
+            `UNKNOWN_SOURCE_CODE`, `INVALID_CREATED_AFTER`, and
+            `INVALID_LAST_CHANGE_AFTER`. For
+            `INVALID_LIMIT`, `max_limit` is 1000 when `include_meta_data` is
+            true and 5000 otherwise.
           properties:
             max_limit:
               type: integer
@@ -535,4 +953,4 @@ tags:
   - name: Authentication
     description: Obtain and refresh the bearer token.
   - name: Standards
-    description: List standards for one source name.
+    description: List standards for one issued source code.
